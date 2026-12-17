@@ -1,0 +1,98 @@
+name: consent-scan check
+description: Fail the build when your site loads a tracker, pixel or embed without cookie consent. Static check plus a real-browser check.
+author: cdpas
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  working-directory:
+    description: Folder with package.json and consent.config.json.
+    default: "."
+  node-version:
+    description: Node.js version. Ignored when node-version-file is set.
+    default: "22"
+  node-version-file:
+    description: File with the Node.js version, for example .nvmrc.
+    default: ""
+  install:
+    description: Command that installs dependencies. Empty to skip.
+    default: "npm ci"
+  build:
+    description: Command that builds the site (the folder consent.config.json points to). Empty to skip.
+    default: "npm run build"
+  runtime:
+    description: Also load the built pages in Chrome and check that nothing third-party loads before consent or after "Reject all".
+    default: "true"
+  url:
+    description: Check this deployed site in the browser instead of the build folder (for example https://example.com). Skips the static check.
+    default: ""
+  version:
+    description: consent-scan version to use when the project does not have it installed.
+    default: "latest"
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version-file == '' && inputs.node-version || '' }}
+        node-version-file: ${{ inputs.node-version-file }}
+
+    - name: Install dependencies
+      if: inputs.install != '' && inputs.url == ''
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: ${{ inputs.install }}
+
+    - name: Build the site
+      if: inputs.build != '' && inputs.url == ''
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: ${{ inputs.build }}
+
+    - name: Find consent-scan
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        CS_VERSION: ${{ inputs.version }}
+      run: |
+        if [ -x node_modules/.bin/consent-scan ]; then
+          echo "CONSENT_SCAN=$PWD/node_modules/.bin/consent-scan" >> "$GITHUB_ENV"
+        else
+          dir="$RUNNER_TEMP/consent-scan"
+          mkdir -p "$dir" && npm install --prefix "$dir" --no-save --no-audit --no-fund "consent-scan@$CS_VERSION" >/dev/null
+          echo "CONSENT_SCAN=$dir/node_modules/.bin/consent-scan" >> "$GITHUB_ENV"
+        fi
+
+    - name: Static check (every third-party resource is known and waits for consent)
+      if: inputs.url == ''
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -o pipefail
+        { echo "### consent-scan: static check"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        status=0
+        "$CONSENT_SCAN" check 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
+        echo '```' >> "$GITHUB_STEP_SUMMARY"
+        exit $status
+
+    - name: Browser check (nothing before consent, nothing after reject)
+      if: inputs.runtime == 'true' || inputs.url != ''
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        CS_URL: ${{ inputs.url }}
+      run: |
+        set -o pipefail
+        if [ -z "$CHROME_PATH" ]; then
+          for c in /usr/bin/google-chrome /usr/bin/chromium /usr/bin/chromium-browser; do [ -x "$c" ] && export CHROME_PATH="$c" && break; done
+        fi
+        if [ -z "$CHROME_PATH" ]; then echo "::error::No Chrome found. Use an ubuntu runner or set CHROME_PATH."; exit 1; fi
+        # playwright-core next to consent-scan, so the project's package files stay untouched
+        npm install --prefix "$(dirname "$(dirname "$(dirname "$CONSENT_SCAN")")")" --no-save --no-audit --no-fund playwright-core >/dev/null
+        { echo "### consent-scan: browser check"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        status=0
+        if [ -n "$CS_URL" ]; then "$CONSENT_SCAN" runtime --url "$CS_URL"; else "$CONSENT_SCAN" runtime; fi 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
+        echo '```' >> "$GITHUB_STEP_SUMMARY"
+        exit $status

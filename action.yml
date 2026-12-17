@@ -58,11 +58,16 @@ runs:
         CS_VERSION: ${{ inputs.version }}
       run: |
         if [ -x node_modules/.bin/consent-scan ]; then
+          # the project's own consent-scan; playwright-core is added without touching package files
           echo "CONSENT_SCAN=$PWD/node_modules/.bin/consent-scan" >> "$GITHUB_ENV"
+          echo "CS_PW_INSTALL=npm install --no-save --no-audit --no-fund --prefix $PWD playwright-core" >> "$GITHUB_ENV"
         else
+          # a separate folder with its own package.json, so later installs keep consent-scan
           dir="$RUNNER_TEMP/consent-scan"
-          mkdir -p "$dir" && npm install --prefix "$dir" --no-save --no-audit --no-fund "consent-scan@$CS_VERSION" >/dev/null
+          mkdir -p "$dir" && echo '{"private":true}' > "$dir/package.json"
+          npm install --prefix "$dir" --no-audit --no-fund "consent-scan@$CS_VERSION" >/dev/null
           echo "CONSENT_SCAN=$dir/node_modules/.bin/consent-scan" >> "$GITHUB_ENV"
+          echo "CS_PW_INSTALL=npm install --no-audit --no-fund --prefix $dir playwright-core" >> "$GITHUB_ENV"
         fi
 
     - name: Static check (every third-party resource is known and waits for consent)
@@ -89,8 +94,7 @@ runs:
           for c in /usr/bin/google-chrome /usr/bin/chromium /usr/bin/chromium-browser; do [ -x "$c" ] && export CHROME_PATH="$c" && break; done
         fi
         if [ -z "$CHROME_PATH" ]; then echo "::error::No Chrome found. Use an ubuntu runner or set CHROME_PATH."; exit 1; fi
-        # playwright-core next to consent-scan, so the project's package files stay untouched
-        npm install --prefix "$(dirname "$(dirname "$(dirname "$CONSENT_SCAN")")")" --no-save --no-audit --no-fund playwright-core >/dev/null
+        $CS_PW_INSTALL >/dev/null
         { echo "### consent-scan: browser check"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
         status=0
         if [ -n "$CS_URL" ]; then "$CONSENT_SCAN" runtime --url "$CS_URL"; else "$CONSENT_SCAN" runtime; fi 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || status=$?

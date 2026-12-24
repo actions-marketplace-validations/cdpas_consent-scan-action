@@ -73,16 +73,15 @@ runs:
           exit 1
         fi
         if [ -x node_modules/.bin/consent-scan ]; then
-          # the project's own consent-scan; playwright-core is added without touching package files
+          # the project's own consent-scan
           echo "CONSENT_SCAN=$PWD/node_modules/.bin/consent-scan" >> "$GITHUB_ENV"
-          echo "CS_PW_DIR=$PWD" >> "$GITHUB_ENV"
+          echo "CS_PACKAGE=$(realpath node_modules/consent-scan)" >> "$GITHUB_ENV"
         else
-          # a separate folder with its own package.json, so later installs keep consent-scan
           dir="$RUNNER_TEMP/consent-scan"
-          mkdir -p "$dir" && echo '{"private":true}' > "$dir/package.json"
+          mkdir -p "$dir"
           npm install --prefix "$dir" --no-audit --no-fund "consent-scan@$CS_VERSION" >/dev/null
           echo "CONSENT_SCAN=$dir/node_modules/.bin/consent-scan" >> "$GITHUB_ENV"
-          echo "CS_PW_DIR=$dir" >> "$GITHUB_ENV"
+          echo "CS_PACKAGE=$dir/node_modules/consent-scan" >> "$GITHUB_ENV"
         fi
 
     - name: Static check (every third-party resource is known and waits for consent)
@@ -110,7 +109,12 @@ runs:
           for c in /usr/bin/google-chrome /usr/bin/chromium /usr/bin/chromium-browser; do [ -x "$c" ] && export CHROME_PATH="$c" && break; done
         fi
         if [ -z "$CHROME_PATH" ]; then echo "::error::No Chrome found. Use an ubuntu runner or set CHROME_PATH."; exit 1; fi
-        npm install --no-save --no-audit --no-fund --prefix "$CS_PW_DIR" playwright-core >/dev/null
+        if ! (cd "$CS_PACKAGE" && node -e 'require.resolve("playwright-core")') 2>/dev/null; then
+          # in a folder of its own and linked for consent-scan: an npm install inside a pnpm or Yarn project fails
+          npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/playwright" playwright-core >/dev/null
+          mkdir -p "$CS_PACKAGE/node_modules"
+          ln -sfn "$RUNNER_TEMP/playwright/node_modules/playwright-core" "$CS_PACKAGE/node_modules/playwright-core"
+        fi
         { echo "### consent-scan: browser check"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
         status=0
         args=()

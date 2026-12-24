@@ -52,6 +52,15 @@ Nuxt (static generate) with the Node version from `.nvmrc`:
           build: npm run generate
 ```
 
+pnpm (Yarn works the same way, with its own commands):
+
+```yaml
+      - uses: cdpas/consent-scan-action@v1
+        with:
+          install: npx pnpm@10 install --frozen-lockfile
+          build: npx pnpm@10 run build
+```
+
 Check the live site every night:
 
 ```yaml

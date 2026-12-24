@@ -110,7 +110,7 @@ runs:
         fi
         if [ -z "$CHROME_PATH" ]; then echo "::error::No Chrome found. Use an ubuntu runner or set CHROME_PATH."; exit 1; fi
         if ! (cd "$CS_PACKAGE" && node -e 'require.resolve("playwright-core")') 2>/dev/null; then
-          # in a folder of its own and linked for consent-scan: an npm install inside a pnpm or Yarn project fails
+          # in a folder of its own and linked for consent-scan: an npm install inside a pnpm project fails
           npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/playwright" playwright-core >/dev/null
           mkdir -p "$CS_PACKAGE/node_modules"
           ln -sfn "$RUNNER_TEMP/playwright/node_modules/playwright-core" "$CS_PACKAGE/node_modules/playwright-core"

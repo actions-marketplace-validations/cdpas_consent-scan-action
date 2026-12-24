@@ -52,7 +52,7 @@ Nuxt (static generate) with the Node version from `.nvmrc`:
           build: npm run generate
 ```
 
-pnpm (Yarn works the same way, with its own commands):
+A pnpm project:
 
 ```yaml
       - uses: cdpas/consent-scan-action@v1

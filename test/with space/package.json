@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "scripts": {
+    "consent:scan": "consent-scan scan",
+    "consent:build": "consent-scan generate",
+    "consent:update": "consent-scan update-db",
+    "postbuild": "consent-scan check"
+  }
+}

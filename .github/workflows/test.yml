@@ -18,7 +18,7 @@ jobs:
           - { name: a clean site passes, site: good, expect: success }
           - { name: a tracker without consent fails, site: bad, expect: failure }
           - { name: a folder with a space, site: with space, expect: success }
-          - { name: a folder with a space and its own consent-scan, site: with space, install: npm i --no-save consent-scan, expect: success }
+          - { name: a folder with a space and its own consent-scan, site: with space, install: npm i -D consent-scan, expect: success }
           - { name: live without the consent folder fails, site: ".", url: "https://cdpas.net/", live: "true", expect: failure }
           - { name: a live site passes, site: good, url: "https://cdpas.net/", live: "true", expect: success }
           - { name: a live site with an unlisted service fails, site: good, url: "https://cdpas.dev/", live: "true", expect: failure }

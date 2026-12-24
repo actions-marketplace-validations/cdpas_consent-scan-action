@@ -21,7 +21,7 @@ jobs:
   consent:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: cdpas/consent-scan-action@v1
 ```
 
@@ -38,6 +38,7 @@ That installs dependencies with `npm ci`, builds with `npm run build` and runs b
 | `build` | `npm run build` | Build command; empty to skip (Nuxt: `npm run generate`) |
 | `runtime` | `true` | Run the browser check too |
 | `url` | | Check a deployed site in the browser instead of the build |
+| `live` | `false` | With `url`: let the tags really run, and fail for a service that the banner and the policy do not list |
 | `version` | `latest` | consent-scan version, when the project does not have it installed |
 
 ### Examples
@@ -51,6 +52,15 @@ Nuxt (static generate) with the Node version from `.nvmrc`:
           build: npm run generate
 ```
 
+A pnpm project:
+
+```yaml
+      - uses: cdpas/consent-scan-action@v1
+        with:
+          install: npx pnpm@10 install --frozen-lockfile
+          build: npx pnpm@10 run build
+```
+
 Check the live site every night:
 
 ```yaml
@@ -60,11 +70,16 @@ jobs:
   consent:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4   # for consent.config.json (banner button selectors)
+      - uses: actions/checkout@v7   # for consent.config.json and consent/
       - uses: cdpas/consent-scan-action@v1
         with:
           url: https://example.com/
+          live: true
 ```
+
+`live: true` also finds what somebody adds in Google Tag Manager after the deploy. It needs the `consent/` folder in the repository, and each run counts as a few visits in your statistics. Without it, third-party requests are recorded and blocked, so tags that other tags load are not seen.
+
+To get an issue instead of a failed run, use the [scheduled check](https://github.com/cdpas/consent-scan/blob/main/docs/scheduled-check.md) of consent-scan.
 
 ## Notes
 

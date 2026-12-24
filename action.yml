@@ -27,6 +27,9 @@ inputs:
   url:
     description: Check this deployed site in the browser instead of the build folder (for example https://example.com). Skips the static check.
     default: ""
+  live:
+    description: With url, let the tags really run and fail for every service that the banner and the policy do not list, for example a tag added in Google Tag Manager. Counts as a few visits in your statistics. Needs consent-scan 0.12 or newer.
+    default: "false"
   version:
     description: consent-scan version to use when the project does not have it installed.
     default: "latest"
@@ -34,10 +37,11 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
         node-version: ${{ inputs.node-version-file == '' && inputs.node-version || '' }}
         node-version-file: ${{ inputs.node-version-file }}
+        package-manager-cache: false
 
     - name: Install dependencies
       if: inputs.install != '' && inputs.url == ''
@@ -57,22 +61,27 @@ runs:
       env:
         CS_VERSION: ${{ inputs.version }}
         CS_URL: ${{ inputs.url }}
+        CS_LIVE: ${{ inputs.live }}
+        CS_FOLDER: ${{ inputs.working-directory }}
       run: |
         if [ -z "$CS_URL" ] && [ ! -f consent.config.json ]; then
-          echo "::error::No consent.config.json in '${{ inputs.working-directory }}'. Create it once with: npx consent-scan init (then commit it and the consent/ folder). Set working-directory if your site is in a subfolder."
+          echo "::error::No consent.config.json in '$CS_FOLDER'. Create it once with: npx consent-scan init (then commit it and the consent/ folder). Set working-directory if your site is in a subfolder."
+          exit 1
+        fi
+        if [ -n "$CS_URL" ] && [ "$CS_LIVE" = true ] && ! node -e 'const f = require("fs"), c = JSON.parse(f.readFileSync("consent.config.json")); f.accessSync((c.outDir || "consent") + "/init.js")' 2>/dev/null; then
+          echo "::error::live compares the site with consent.config.json and the consent/ folder, and '$CS_FOLDER' does not have both. Add actions/checkout before this step, commit the files, and set working-directory if your site is in a subfolder."
           exit 1
         fi
         if [ -x node_modules/.bin/consent-scan ]; then
-          # the project's own consent-scan; playwright-core is added without touching package files
+          # the project's own consent-scan
           echo "CONSENT_SCAN=$PWD/node_modules/.bin/consent-scan" >> "$GITHUB_ENV"
-          echo "CS_PW_INSTALL=npm install --no-save --no-audit --no-fund --prefix $PWD playwright-core" >> "$GITHUB_ENV"
+          echo "CS_PACKAGE=$(realpath node_modules/consent-scan)" >> "$GITHUB_ENV"
         else
-          # a separate folder with its own package.json, so later installs keep consent-scan
           dir="$RUNNER_TEMP/consent-scan"
-          mkdir -p "$dir" && echo '{"private":true}' > "$dir/package.json"
+          mkdir -p "$dir"
           npm install --prefix "$dir" --no-audit --no-fund "consent-scan@$CS_VERSION" >/dev/null
           echo "CONSENT_SCAN=$dir/node_modules/.bin/consent-scan" >> "$GITHUB_ENV"
-          echo "CS_PW_INSTALL=npm install --no-audit --no-fund --prefix $dir playwright-core" >> "$GITHUB_ENV"
+          echo "CS_PACKAGE=$dir/node_modules/consent-scan" >> "$GITHUB_ENV"
         fi
 
     - name: Static check (every third-party resource is known and waits for consent)
@@ -93,15 +102,24 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         CS_URL: ${{ inputs.url }}
+        CS_LIVE: ${{ inputs.live }}
       run: |
         set -o pipefail
         if [ -z "$CHROME_PATH" ]; then
           for c in /usr/bin/google-chrome /usr/bin/chromium /usr/bin/chromium-browser; do [ -x "$c" ] && export CHROME_PATH="$c" && break; done
         fi
         if [ -z "$CHROME_PATH" ]; then echo "::error::No Chrome found. Use an ubuntu runner or set CHROME_PATH."; exit 1; fi
-        $CS_PW_INSTALL >/dev/null
+        if ! (cd "$CS_PACKAGE" && node -e 'require.resolve("playwright-core")') 2>/dev/null; then
+          # in a folder of its own and linked for consent-scan: an npm install inside a pnpm project fails
+          npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/playwright" playwright-core >/dev/null
+          mkdir -p "$CS_PACKAGE/node_modules"
+          ln -sfn "$RUNNER_TEMP/playwright/node_modules/playwright-core" "$CS_PACKAGE/node_modules/playwright-core"
+        fi
         { echo "### consent-scan: browser check"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
         status=0
-        if [ -n "$CS_URL" ]; then "$CONSENT_SCAN" runtime --url "$CS_URL"; else "$CONSENT_SCAN" runtime; fi 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
+        args=()
+        if [ -n "$CS_URL" ]; then args+=(--url "$CS_URL"); fi
+        if [ -n "$CS_URL" ] && [ "$CS_LIVE" = true ]; then args+=(--live --strict); fi
+        "$CONSENT_SCAN" runtime "${args[@]}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
         echo '```' >> "$GITHUB_STEP_SUMMARY"
         exit $status

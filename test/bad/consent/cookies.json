@@ -1,0 +1,21 @@
+[
+  {
+    "id": "ga4",
+    "name": "Google Analytics 4",
+    "category": "analytics",
+    "provider": "Google LLC",
+    "cookies": [
+      {
+        "name": "_ga",
+        "duration": "2 years"
+      },
+      {
+        "name": "_ga_*",
+        "duration": "2 years"
+      }
+    ],
+    "pages": [
+      "index.html"
+    ]
+  }
+]

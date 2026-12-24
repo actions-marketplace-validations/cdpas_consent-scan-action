@@ -27,6 +27,9 @@ inputs:
   url:
     description: Check this deployed site in the browser instead of the build folder (for example https://example.com). Skips the static check.
     default: ""
+  live:
+    description: With url, let the tags really run and fail for every service that the banner and the policy do not list, for example a tag added in Google Tag Manager. Counts as a few visits in your statistics. Needs consent-scan 0.12 or newer.
+    default: "false"
   version:
     description: consent-scan version to use when the project does not have it installed.
     default: "latest"
@@ -34,10 +37,11 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
         node-version: ${{ inputs.node-version-file == '' && inputs.node-version || '' }}
         node-version-file: ${{ inputs.node-version-file }}
+        package-manager-cache: false
 
     - name: Install dependencies
       if: inputs.install != '' && inputs.url == ''
@@ -93,6 +97,7 @@ runs:
       working-directory: ${{ inputs.working-directory }}
       env:
         CS_URL: ${{ inputs.url }}
+        CS_LIVE: ${{ inputs.live }}
       run: |
         set -o pipefail
         if [ -z "$CHROME_PATH" ]; then
@@ -102,6 +107,9 @@ runs:
         $CS_PW_INSTALL >/dev/null
         { echo "### consent-scan: browser check"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
         status=0
-        if [ -n "$CS_URL" ]; then "$CONSENT_SCAN" runtime --url "$CS_URL"; else "$CONSENT_SCAN" runtime; fi 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
+        args=()
+        if [ -n "$CS_URL" ]; then args+=(--url "$CS_URL"); fi
+        if [ -n "$CS_URL" ] && [ "$CS_LIVE" = true ]; then args+=(--live --strict); fi
+        "$CONSENT_SCAN" runtime "${args[@]}" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
         echo '```' >> "$GITHUB_STEP_SUMMARY"
         exit $status

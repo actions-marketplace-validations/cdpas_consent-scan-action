@@ -1,0 +1,34 @@
+name: Test
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: a clean site passes, site: good, expect: success }
+          - { name: a tracker without consent fails, site: bad, expect: failure }
+          - { name: a live site passes, site: good, url: "https://cdpas.net/", live: "true", expect: success }
+          - { name: a live site with an unlisted service fails, site: good, url: "https://cdpas.dev/", live: "true", expect: failure }
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: action
+        continue-on-error: true
+        uses: ./
+        with:
+          working-directory: test/${{ matrix.site }}
+          install: ""
+          build: ""
+          url: ${{ matrix.url }}
+          live: ${{ matrix.live || 'false' }}
+      - run: test "${{ steps.action.outcome }}" = "${{ matrix.expect }}"

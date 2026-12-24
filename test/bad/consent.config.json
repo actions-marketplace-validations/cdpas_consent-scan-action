@@ -1,0 +1,36 @@
+{
+  "siteUrl": "https://example.com",
+  "buildDir": "",
+  "languages": [
+    "en"
+  ],
+  "bannerLanguage": "browser",
+  "i18nDir": "",
+  "outDir": "consent",
+  "controller": {
+    "name": "Your company",
+    "address": "Your address",
+    "email": "privacy@example.com"
+  },
+  "ignore": [],
+  "hosts": {},
+  "services": {},
+  "googleConsentMode": "auto",
+  "globalPrivacyControl": true,
+  "floatingButton": true,
+  "policyUrl": "",
+  "theme": {},
+  "imageHosts": "warn",
+  "runtime": {
+    "check": true,
+    "acceptSelector": ".cm__btn[data-role=\"all\"]",
+    "rejectSelector": ".cm__btn[data-role=\"necessary\"]",
+    "pages": [],
+    "maxPages": 10,
+    "wait": 3000,
+    "necessaryStorage": []
+  },
+  "blocking": "detect",
+  "cookieDatabaseUrl": "https://raw.githubusercontent.com/jkwakman/Open-Cookie-Database/master/open-cookie-database.csv",
+  "maxCookiesPerService": 15
+}
